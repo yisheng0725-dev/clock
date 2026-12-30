@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>時鐘</title>
+   <style>
+      /* 這六個顏色會由 JS 依照時間更新 */
+      :root {
+         --cream: #fef1e0;
+         --sand: #f3dbaa;
+         --green: #07966c;
+         --orange: #ff761b;
+         --brown: #4a2d0a;
+         --blue: #c3daf0;
+         --card: clamp(38px, min(11vw, 9vh), 80px);
+      }
+
+      * { box-sizing: border-box }
+
+      body {
+         min-height: 100vh;
+         min-height: 100dvh;
+         margin: 0;
+         padding: 8px 12px 16px;
+         display: flex;
+         flex-direction: column;
+         align-items: center;
+         justify-content: center;
+         gap: 10px;
+         background: var(--cream);
+         color: var(--brown);
+         font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+         overflow-x: hidden;
+      }
+
+      /* ---------- 圖樣 ---------- */
+      #clock {
+         position: relative;
+         flex: none;
+         width: min(100%, max(280px, calc((100vh - var(--card) * 1.35 - 104px) * 1.084)));
+         aspect-ratio: 1080 / 996;
+      }
+
+      #clock svg {
+         position: absolute;
+         inset: 0;
+         width: 100%;
+         height: 100%;
+         will-change: transform;
+      }
+
+      .cream { fill: var(--cream) }
+      .sand { fill: var(--sand) }
+      .green { fill: var(--green) }
+      .orange { fill: var(--orange) }
+      .brown { fill: var(--brown) }
+      .blue { fill: var(--blue) }
+
+      .line { fill: none; stroke: var(--brown); stroke-width: 3 }
+      .line.g { stroke: var(--green) }
+      .line.o { stroke: var(--orange) }
+      .line.c { stroke: var(--cream) }
+
+      .hit { fill: transparent; stroke: none }
+      #live { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent }
+
+      .toy { cursor: pointer; outline: none }
+      .toy g, .shard g { transform-box: fill-box; transform-origin: center }
+      .toy:hover, .shard:hover { filter: brightness(1.1) }
+      .toy:focus-visible > *, .hand:focus-visible { outline: 4px solid var(--brown); outline-offset: 4px }
+      .shard { cursor: pointer; transition: translate .35s ease-out }
+      .shard g { transition: fill .4s }
+
+      .float { animation: float 7s ease-in-out infinite alternate }
+      .drift { animation: drift 14s ease-in-out infinite alternate }
+      .wave { animation: wave 3s linear infinite }
+      .wave.back { animation-direction: reverse; animation-duration: 4s }
+
+      @keyframes float { from { transform: translateY(8px) } to { transform: translateY(-14px) } }
+      @keyframes drift { from { transform: translateX(-10px) } to { transform: translateX(14px) } }
+      @keyframes wave { to { transform: translateX(-40px) } }
+
+      #stars { opacity: 0; fill: #fffbe6 }
+      #windows { fill: var(--brown); transition: fill .5s }
+      #windows.on { fill: #ffd84d }
+      #beam { opacity: 0; fill: #ffd84d; transform-box: fill-box; transform-origin: right center; pointer-events: none; transition: opacity .6s; animation: beam 5s ease-in-out infinite alternate }
+      #windows.on ~ #beam { opacity: .5 }
+      .rock { transform-box: fill-box; transform-origin: center bottom; animation: rock 3.5s ease-in-out infinite alternate }
+      @keyframes beam { from { transform: rotate(-9deg) } to { transform: rotate(12deg) } }
+      @keyframes rock { from { transform: rotate(-3deg) } to { transform: rotate(3deg) } }
+
+      .hand { cursor: grab; touch-action: none; outline: none }
+      .hand:active { cursor: grabbing }
+      #second { pointer-events: none; transition: transform .22s cubic-bezier(.3, 1.9, .6, 1) }
+
+      /* ---------- 翻頁時鐘 ---------- */
+      #flip { display: flex; align-items: center; gap: calc(var(--card) * .09) }
+
+      .digit {
+         position: relative;
+         width: var(--card);
+         height: calc(var(--card) * 1.35);
+         font: 800 calc(var(--card) * 1.08) / calc(var(--card) * 1.32) "Bahnschrift", "Segoe UI", "Arial", sans-serif;
+         font-variant-numeric: tabular-nums;
+         text-align: center;
+      }
+
+      /* 四片都是整張卡片，再各自裁成上半或下半 */
+      .digit span {
+         position: absolute;
+         inset: 0;
+         border-radius: calc(var(--card) * .14);
+         background: var(--brown);
+         color: #fff6e4;
+      }
+
+      .digit .up { clip-path: inset(0 0 calc(50% + 1px) 0) }
+      .digit .down { clip-path: inset(calc(50% + 1px) 0 0 0) }
+      .digit .turn { visibility: hidden }
+      .digit.sec span { background: var(--orange); color: #2a1206 }
+
+      .colon { display: grid; gap: calc(var(--card) * .24); padding: 0 calc(var(--card) * .06) }
+      .colon i { width: calc(var(--card) * .15); aspect-ratio: 1; border-radius: 50%; background: var(--green) }
+
+      #info {
+         min-height: 44px;
+         display: flex;
+         flex-wrap: wrap;
+         align-items: center;
+         justify-content: center;
+         gap: 4px 14px;
+         font-size: 15px;
+         text-align: center;
+      }
+
+      #date { font-weight: 700 }
+
+      #back {
+         min-height: 40px;
+         padding: 0 18px;
+         border: 0;
+         border-radius: 20px;
+         background: var(--brown);
+         color: #fff6e4;
+         font: 700 15px/1 inherit;
+         font-family: inherit;
+         cursor: pointer;
+      }
+
+      #back:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px }
+      [hidden] { display: none !important }
+
+      @media (prefers-reduced-motion: reduce) {
+         .float, .drift, .wave, .rock, #beam { animation: none }
+         #second, .shard { transition: none }
+      }
+   </style>
+</head>
+
+<body>
+   <!-- 圖樣分兩層：art 是不動的底圖，live 是會動、可以點的東西。錶盤圓心在 (540, 540) -->
+   <div id="clock">
+   <svg id="art" viewBox="0 44 1080 996" aria-hidden="true">
+      <defs>
+         <!-- 噴點陰影 -->
+         <filter id="stipple" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" />
+            <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.4 0 0 0 -.7" result="noise" />
+            <feComposite in="SourceGraphic" in2="noise" operator="arithmetic" k2="1" k3="1" k4="-1" />
+            <feComponentTransfer result="dots"><feFuncA type="linear" slope="5" /></feComponentTransfer>
+            <feFlood flood-color="#14142e" />
+            <feComposite in2="dots" operator="in" />
+         </filter>
+         <linearGradient id="toDown" x2="0" y2="1"><stop offset="0" stop-opacity="0" /><stop offset="1" stop-opacity=".8" /></linearGradient>
+         <linearGradient id="toRight"><stop offset="0" stop-opacity="0" /><stop offset="1" stop-opacity=".85" /></linearGradient>
+         <clipPath id="dial"><circle cx="540" cy="540" r="372" /></clipPath>
+      </defs>
+
+      <g clip-path="url(#dial)">
+         <!-- 天空 -->
+         <path class="sand" d="M168 168h744v744H168z" />
+
+         <!-- 太陽和月亮：位置由 JS 依時間移動 -->
+         <g id="sun"><circle class="cream" r="84" opacity=".45" /><circle class="cream" r="66" opacity=".7" /><circle class="orange" r="48" /></g>
+         <g id="moon"><circle class="cream" r="70" opacity=".35" /><path class="orange" d="M14-46A48 48 0 1 0 46 22 40 40 0 0 1 14-46z" /></g>
+
+         <!-- 遠山 -->
+         <path class="orange" d="M168 660V610l70-80q22-22 44 0l150 90 92-128q22-26 44 0l92 118 78-74q18-16 36 0l138 124z" />
+         <path class="cream" d="M596 462c0-20 14-34 32-34 14 0 24 6 30 16 14-10 34-4 40 10 10-4 20 2 20 8z" />
+
+         <!-- 近山 -->
+         <path class="green" d="M130 670L318 412q27-34 54 0l180 258z" />
+         <path d="M345 394q15 2 27 18l180 258H400z" fill="url(#toDown)" filter="url(#stipple)" opacity=".5" />
+         <path class="cream" d="M318 412q27-34 54 0l26 37-19 15-17-17-18 18-17-18-14 11-20-9z" />
+         <path class="line c" d="M232 560q34 22 70 0t70 0 70 0M200 604q34 22 70 0t70 0 70 0 70 0" opacity=".55" />
+
+         <!-- 海 -->
+         <path class="blue" d="M168 654h744v258H168z" />
+         <path class="green" d="M148 752q33-26 66 0t66 0 66 0 66 0 66 0 66 0 66 0 66 0 66 0 66 0 66 0 66 0V912H148z" />
+         <path d="M168 770h744v142H168z" fill="url(#toDown)" filter="url(#stipple)" opacity=".45" />
+         <path class="line c" style="stroke-width:5" stroke-linecap="round" d="M236 676h54M330 692h30M498 672h70M716 726h60M450 712h34" />
+      </g>
+
+      <!-- 燈塔 -->
+      <path class="brown" d="M722 706q18-50 66-52l66-8q40 6 56 60z" />
+      <path class="cream" d="M805 440h30l14 214h-58z" />
+      <path class="orange" d="M802 482h36l3 48h-42zM796 578h48l4 48h-55z" />
+      <path d="M820 440h15l14 214h-29z" fill="url(#toRight)" filter="url(#stipple)" opacity=".4" />
+      <path class="brown" d="M792 430h56v11h-56zM814 632a6 6 0 0 1 12 0v22h-12z" />
+      <path class="green" d="M798 402a22 22 0 0 1 44 0zM817 366h6v16h-6z" />
+
+      <!-- 刻度：60 分鐘 + 12 小時 -->
+      <g fill="none" stroke="var(--brown)" transform="rotate(-90 540 540)">
+         <circle cx="540" cy="540" r="352" stroke-width="10" pathLength="60" stroke-dasharray=".08 .92" stroke-dashoffset=".04" />
+         <circle cx="540" cy="540" r="346" stroke-width="28" pathLength="12" stroke-dasharray=".044 .956" stroke-dashoffset=".022" />
+      </g>
+
+      <!-- 數字 12 與 6 -->
+      <g fill="none" stroke-width="25">
+         <path stroke="var(--brown)" stroke-width="22" d="M466 262L494 243V328" />
+         <path stroke="var(--brown)" stroke-width="22" d="M536 270A28 28 0 1 1 587 286Q574 302 548 317H604" />
+         <path stroke="var(--cream)" d="M512 828a28 28 0 1 1 56 0 28 28 0 1 1-56 0C510 792 526 770 550 753" />
+      </g>
+   </svg>
+
+   <svg id="live" viewBox="0 44 1080 996">
+      <g id="stars"></g>
+
+      <!-- 外圈 60 顆珠子：跟著秒數一顆一顆亮 -->
+      <g id="beads" pointer-events="none"></g>
+
+      <g clip-path="url(#dial)">
+         <path class="line c wave" style="stroke-width:4" d="M610 786q10-7 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" />
+         <path class="line wave back" d="M630 808q10-7 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" />
+      </g>
+
+      <!-- 燈塔的燈：點一下開關 -->
+      <g class="toy" data-act="light" role="button" tabindex="0" aria-label="燈塔的燈">
+         <path class="hit" d="M790 366h60l6 290h-72z" />
+         <path id="windows" d="M806 402h28v28h-28z" />
+         <path id="beam" d="M806 412L470 356v112L806 420z" />
+      </g>
+
+      <!-- 雲：點一下下雨 -->
+      <g class="toy" data-act="rain" role="button" tabindex="0" aria-label="雲">
+         <g class="drift">
+            <g id="rain" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"></g>
+            <path class="blue" d="M250 356c0-34 22-56 52-56 22 0 38 10 48 24 22-14 52-6 60 14 14-6 26 4 26 18z" />
+         </g>
+      </g>
+
+      <!-- 海鷗：點一下飛走再回來 -->
+      <g class="toy" data-act="gulls" role="button" tabindex="0" aria-label="海鷗">
+         <g><path class="hit" d="M650 300h120v96H650z" />
+            <path class="line" style="stroke-width:5" stroke-linecap="round" d="M664 336q12-16 22 0 10-16 22 0M716 318q10-13 18 0 8-13 18 0M714 368q10-13 18 0 8-13 18 0" /></g>
+      </g>
+
+      <!-- 帆船：點一下繞一圈 -->
+      <g clip-path="url(#dial)">
+         <g class="toy" data-act="boat" role="button" tabindex="0" aria-label="帆船">
+            <g><g class="rock">
+               <path class="hit" d="M600 610h100v124H600z" />
+               <path class="green" d="M646 696V612l-44 84z" />
+               <path class="cream" d="M654 696V630l36 66z" />
+               <path class="brown" d="M604 704h92l-16 25h-60z" />
+            </g></g>
+         </g>
+      </g>
+
+      <!-- 鯨魚：點一下跳起來噴水 -->
+      <g class="toy" data-act="whale" role="button" tabindex="0" aria-label="鯨魚">
+         <g transform="translate(76 62) scale(.88)">
+            <g id="spout" fill="none" stroke="var(--cream)" stroke-width="7" stroke-linecap="round" opacity="0"><path d="M262 730v-34M262 700q-2-24-26-22M262 700q2-24 26-22" /></g>
+            <g>
+               <path class="brown" d="M188 806C188 756 232 734 282 742 334 750 352 790 388 776L392 738C380 734 368 722 366 706 384 704 396 712 402 722 408 710 422 702 440 706 438 724 424 736 412 740 414 800 380 838 320 844H240C206 844 188 832 188 806z" />
+               <path class="blue" d="M188 806C230 818 292 820 322 844H240C206 844 188 832 188 806z" />
+               <circle class="cream" cx="230" cy="788" r="6" />
+            </g>
+         </g>
+      </g>
+
+      <!-- 熱氣球：點一下升空 -->
+      <g class="toy" data-act="balloon" role="button" tabindex="0" aria-label="熱氣球">
+         <g class="float"><g>
+            <path class="orange" d="M860 175a65 65 0 0 1 130 0c0 40-40 70-48 87h-34c-8-17-48-47-48-87z" />
+            <path class="green" d="M925 110q-46 70-11 152h22q35-82-11-152z" />
+            <path class="line" d="M909 262l4 22M941 262l-4 22" />
+            <path class="brown" d="M909 282h32v22h-32z" />
+         </g></g>
+      </g>
+
+      <!-- 紙飛機：點一下繞錶盤飛一圈 -->
+      <g class="toy" data-act="plane" role="button" tabindex="0" aria-label="紙飛機">
+         <g><path class="hit" d="M36 288h92v84H36z" />
+            <path class="orange" d="M36 336l90-44-34 70-20-18z" />
+            <path class="brown" d="M126 292l-54 52 2 24 14-14z" /></g>
+      </g>
+
+      <!-- 散落的幾何，由 JS 產生 -->
+      <g id="shards"></g>
+
+      <!-- 指針：都從圓心往上畫，再由 JS 旋轉；時針、分針可以拖曳 -->
+      <g transform="translate(540 540)" stroke-linecap="round">
+         <g id="hour" class="hand" role="slider" tabindex="0" aria-label="時針" aria-valuemin="0" aria-valuemax="23">
+            <path d="M0-30V-165" stroke="transparent" stroke-width="50" />
+            <path d="M0 0V-165" stroke="var(--cream)" stroke-width="21" />
+            <path d="M0 0V-165" stroke="var(--brown)" stroke-width="15" />
+         </g>
+         <g id="minute" class="hand" role="slider" tabindex="0" aria-label="分針" aria-valuemin="0" aria-valuemax="59">
+            <path d="M0-60V-280" stroke="transparent" stroke-width="50" />
+            <path d="M0 0V-272" stroke="var(--cream)" stroke-width="15" />
+            <path d="M0 0V-272" stroke="var(--brown)" stroke-width="10" />
+         </g>
+         <g pointer-events="none"><circle class="brown" r="18" /></g>
+         <g id="second">
+            <path d="M0 46V-226" stroke="var(--cream)" stroke-width="8" />
+            <path d="M0 46V-226" stroke="var(--orange)" stroke-width="4.5" />
+            <circle class="orange" cy="-212" r="11" stroke="var(--cream)" stroke-width="3" />
+         </g>
+         <circle class="orange" r="7" pointer-events="none" />
+      </g>
+   </svg>
+   </div>
+
+   <div id="flip" role="img"></div>
+
+   <div id="info">
+      <span id="date"></span>
+      <span id="hint">拖曳時針或分針，看看其他時間的顏色</span>
+      <button id="back" type="button" hidden>回到現在</button>
+   </div>
+
+   <script>
+      const $ = id => document.getElementById(id)
+      const hour = $('hour')
+      const minute = $('minute')
+      const second = $('second')
+      const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
+      /* ---------- 隨時間變化的顏色 ---------- */
+      // 每列：幾點, 背景, 錶盤, 綠, 橘, 深色, 藍；中間的時間會自動混色
+      const NAMES = ['cream', 'sand', 'green', 'orange', 'brown', 'blue']
+      const PALETTES = [
+         [0, '#7888c6', '#f2e4c4', '#1b6b80', '#ff8d6b', '#17153c', '#a9c4f2'],   // 深夜
+         [5, '#8f97d0', '#f3dcc6', '#237a85', '#ff8468', '#1f1a45', '#b9caf4'],   // 天亮前
+         [6.5, '#ffd0c4', '#ffeab8', '#2a8a86', '#ff6f61', '#352a52', '#bcd0f5'], // 日出
+         [9, '#dff1ea', '#ffe7a6', '#1f8f80', '#ff7d5c', '#25345a', '#9ed6ec'],   // 早晨
+         [12, '#e6f1f4', '#ffe09a', '#177f7a', '#ff6b4f', '#1f2d54', '#8fcbea'],  // 正午
+         [15, '#fbeccb', '#ffd488', '#1d7f73', '#f9603f', '#2c2b52', '#9ccfe0'],  // 午後
+         [17.5, '#ffbf9e', '#ffe2a4', '#226f7a', '#ee4b45', '#3a1d45', '#d3bfe8'],// 夕陽
+         [19, '#c49bd2', '#ffd9b0', '#1f6a80', '#ff7058', '#2a1646', '#c3c0f2'],  // 黃昏
+         [21, '#8290ce', '#f4e0c0', '#1b6b80', '#ff8766', '#1a1640', '#aec5f3'],  // 入夜
+         [24, '#7888c6', '#f2e4c4', '#1b6b80', '#ff8d6b', '#17153c', '#a9c4f2']
+      ]
+      const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+      const clamp = n => Math.max(0, Math.min(1, n))
+
+      const paint = t => {
+         const i = PALETTES.findIndex(p => p[0] > t)
+         const a = PALETTES[i - 1], b = PALETTES[i]
+         const k = (t - a[0]) / (b[0] - a[0])
+         NAMES.forEach((name, n) => {
+            const from = rgb(a[n + 1]), to = rgb(b[n + 1])
+            const mix = from.map((v, c) => Math.round(v + (to[c] - v) * k))
+            document.documentElement.style.setProperty('--' + name, `rgb(${mix})`)
+         })
+         $('stars').style.opacity = t > 12 ? clamp((t - 18.5) / 1.5) : clamp((6.2 - t) / 1.2)
+
+         // 太陽 6 點升起、18 點落下，其餘時間換月亮走同一條弧線
+         const day = t >= 6 && t < 18
+         const arc = ((t + 18) % 12) / 12 * Math.PI
+         const place = `translate(${540 - 270 * Math.cos(arc)} ${690 - 380 * Math.sin(arc)})`
+         $('sun').setAttribute('transform', place)
+         $('moon').setAttribute('transform', place)
+         $('sun').style.display = day ? '' : 'none'
+         $('moon').style.display = day ? 'none' : ''
+      }
+
+      /* ---------- 翻頁時鐘 ---------- */
+      const DIGIT = '<span class="up"></span><span class="down"></span><span class="up turn"></span><span class="down turn"></span>'
+      const COLON = '<div class="colon"><i></i><i></i></div>'
+      const card = c => `<div class="digit ${c}">${DIGIT}</div>`
+      $('flip').innerHTML = card('') + card('') + COLON + card('') + card('') + COLON + card('sec') + card('sec')
+
+      const digits = [...document.querySelectorAll('.digit')].map(el => {
+         const [up, down, turnUp, turnDown] = el.children
+         return { up, down, turnUp, turnDown, value: '', anims: [] }
+      })
+
+      const flipTo = (d, value, quick) => {
+         if (d.value === value) return
+         const old = d.value
+         d.value = value
+         d.anims.forEach(a => a.cancel())
+         d.anims = []
+         d.turnUp.style.visibility = d.turnDown.style.visibility = 'hidden'
+         d.up.textContent = value
+         if (quick || !old || calm.matches) {
+            d.down.textContent = value
+            return
+         }
+         d.down.textContent = d.turnUp.textContent = old
+         d.turnDown.textContent = value
+         d.turnUp.style.visibility = d.turnDown.style.visibility = 'visible'
+         const turn = (el, from, to, delay, easing) => el.animate(
+            [{ transform: `perspective(400px) rotateX(${from}deg)` }, { transform: `perspective(400px) rotateX(${to}deg)` }],
+            { duration: 240, delay, easing, fill: 'both' })
+         const first = turn(d.turnUp, 0, -90, 0, 'ease-in')
+         const last = turn(d.turnDown, 90, 0, 240, 'ease-out')
+         d.anims = [first, last]
+         last.onfinish = () => {
+            d.down.textContent = value
+            d.turnUp.style.visibility = d.turnDown.style.visibility = 'hidden'
+         }
+      }
+
+      /* ---------- 時鐘 ---------- */
+      let offset = 0 // 拖曳指針後，和現在差幾分鐘
+      let lastMinute = null
+      const startSecond = Math.floor(Date.now() / 60000) * 60
+      const pad = n => String(n).padStart(2, '0')
+
+      const show = quick => {
+         const now = Date.now()
+         const data = new Date(now + Math.round(offset) * 60000)
+         const h = data.getHours()
+         const m = data.getMinutes()
+         const s = data.getSeconds()
+
+         hour.setAttribute('transform', `rotate(${h % 12 * 30 + m * 0.5})`)
+         minute.setAttribute('transform', `rotate(${m * 6 + s * 0.1})`)
+         // 秒數一直累加，過 60 秒時秒針才不會倒轉
+         second.style.transform = `rotate(${(Math.floor(now / 1000) - startSecond) * 6}deg)`
+
+         const text = pad(h) + pad(m) + pad(s)
+         digits.forEach((d, i) => flipTo(d, text[i], quick))
+         beads.forEach((b, i) => {
+            b.setAttribute('class', i <= s ? 'orange' : 'brown')
+            b.setAttribute('opacity', i <= s ? 1 : .28)
+            b.setAttribute('r', i === s ? 9 : i % 5 ? 3.5 : 5.5)
+         })
+
+         const key = h * 60 + m
+         if (key !== lastMinute) {
+            const ticked = lastMinute !== null && !quick
+            lastMinute = key
+            paint(h + m / 60)
+            $('windows').classList.toggle('on', h >= 18 || h < 6)
+            $('flip').setAttribute('aria-label', `${pad(h)}:${pad(m)}`)
+            hour.setAttribute('aria-valuenow', h)
+            minute.setAttribute('aria-valuenow', m)
+            $('date').textContent = data.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' })
+            if (ticked) shards.forEach((s, i) => setTimeout(spin, i * 40, s)) // 每過一分鐘，幾何圖形一起換色
+         }
+         $('back').hidden = Math.round(offset) === 0
+         $('hint').hidden = !$('back').hidden
+      }
+
+      /* ---------- 圖樣裡的小東西 ---------- */
+      const SVG = 'http://www.w3.org/2000/svg'
+      const add = (parent, tag, attrs) => {
+         const el = document.createElementNS(SVG, tag)
+         for (const k in attrs) el.setAttribute(k, attrs[k])
+         return parent.appendChild(el)
+      }
+      const move = (el, frames, options) => {
+         if (calm.matches) return
+         el.getAnimations().forEach(a => a.id === 'play' && a.cancel())
+         return el.animate(frames, { id: 'play', easing: 'ease-in-out', ...options })
+      }
+
+      const beads = Array.from({ length: 60 }, (_, i) => {
+         const a = i * Math.PI / 30
+         return add($('beads'), 'circle', { cx: 540 + 398 * Math.sin(a), cy: 540 - 398 * Math.cos(a) })
+      })
+
+      ;[[60, 120], [150, 190], [40, 420], [70, 620], [350, 80], [420, 110], [240, 900], [390, 1000], [660, 90], [840, 160], [1040, 110], [1030, 250], [1000, 640], [960, 800], [1040, 860], [930, 1010], [90, 1010], [620, 1000]]
+         .forEach(([x, y], i) => {
+            const r = 6 + i % 3 * 3
+            add($('stars'), 'path', { d: `M${x} ${y - r}l${r * .3} ${r * .7} ${r * .7} ${r * .3}-${r * .7} ${r * .3}-${r * .3} ${r * .7}-${r * .3}-${r * .7}-${r * .7}-${r * .3} ${r * .7}-${r * .3}z` })
+         })
+
+      // 散落的幾何：[中心 x, 中心 y, 半徑, 形狀, 顏色]
+      const COLORS = ['orange', 'green', 'brown', 'blue']
+      const SHAPES = {
+         tri: r => `<path d="M0 ${-r}L${r} ${r * .8}H${-r}z"/>`,
+         half: r => `<path d="M${-r} ${r / 2}a${r} ${r} 0 0 1 ${2 * r} 0z"/>`,
+         leaf: r => `<path d="M${-r} ${r}V0A${r} ${r} 0 0 1 0 ${-r}H${r}V0A${r} ${r} 0 0 1 0 ${r}z"/>`,
+         ring: r => `<path fill-rule="evenodd" d="M${-r} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0zM${-r * .5} 0a${r * .5} ${r * .5} 0 1 1 ${r} 0a${r * .5} ${r * .5} 0 1 1 ${-r} 0z"/>`,
+         dot: r => `<circle r="${r}"/>`,
+         zig: r => `<path d="M${-r} 6l${r / 2}-16 ${r / 2} 16 ${r / 2}-16 ${r / 2} 16v10l${-r / 2}-16 ${-r / 2} 16 ${-r / 2}-16 ${-r / 2} 16z"/>`
+      }
+      const shards = [
+         [212, 150, 36, 'half', 'green'], [118, 214, 10, 'dot', 'orange'], [296, 92, 17, 'ring', 'brown'], [120, 112, 18, 'tri', 'blue'],
+         [772, 104, 34, 'zig', 'green'], [1018, 356, 17, 'tri', 'green'], [1008, 452, 24, 'leaf', 'orange'], [690, 78, 9, 'dot', 'orange'],
+         [112, 812, 40, 'leaf', 'orange'], [56, 700, 18, 'ring', 'green'], [204, 936, 24, 'tri', 'brown'], [66, 918, 10, 'dot', 'green'], [308, 996, 34, 'zig', 'orange'], [62, 500, 14, 'half', 'brown'],
+         [938, 884, 40, 'ring', 'green'], [1026, 752, 17, 'tri', 'orange'], [842, 978, 30, 'half', 'brown'], [1014, 976, 11, 'dot', 'orange'], [742, 1002, 9, 'dot', 'blue']
+      ].map(([x, y, r, shape, color]) => {
+         const at = add($('shards'), 'g', { transform: `translate(${x} ${y})` })
+         const el = add(at, 'g', { class: 'shard' })
+         el.innerHTML = `<circle class="hit" r="${Math.max(r, 22)}"/><g class="${color}">${SHAPES[shape](r)}</g>`
+         const s = { x, y, el, inner: el.lastElementChild, color }
+         el.addEventListener('click', () => spin(s))
+         return s
+      })
+
+      function spin(s) {
+         s.color = COLORS[(COLORS.indexOf(s.color) + 1) % COLORS.length]
+         s.inner.setAttribute('class', s.color)
+         move(s.inner, [{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(90deg) scale(1.35)' }, { transform: 'rotate(180deg) scale(1)' }], { duration: 700 })
+      }
+
+      // 幾何圖形會被游標輕輕吸過去
+      const live = $('live')
+      const toSvg = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(live.getScreenCTM().inverse())
+      live.addEventListener('pointermove', e => {
+         if (calm.matches || e.pointerType === 'touch') return
+         const p = toSvg(e)
+         shards.forEach(s => {
+            const dx = p.x - s.x, dy = p.y - s.y, far = Math.hypot(dx, dy)
+            const pull = far < 220 ? (1 - far / 220) * .3 : 0
+            s.el.style.translate = `${dx * pull}px ${dy * pull}px`
+         })
+      })
+      live.addEventListener('pointerleave', () => shards.forEach(s => s.el.style.translate = '0px 0px'))
+
+      const T = (x, y, r = 0) => `translate(${x}px, ${y}px) rotate(${r}deg)`
+      const actions = {
+         balloon: el => move(el.querySelector('.float > g'), [
+            { transform: T(0, 0) }, { transform: T(12, -60, 4), offset: .2 }, { transform: T(-10, -400, -3), offset: .5 },
+            { transform: T(-10, -400, 3), offset: .55 }, { transform: T(14, -120, 4), offset: .8 }, { transform: T(0, 0) }], { duration: 5200 }),
+         gulls: el => move(el.firstElementChild, [
+            { transform: T(0, 0) }, { transform: T(120, -110, -8), offset: .2 }, { transform: T(460, -300, -4), offset: .45 },
+            { transform: T(-800, -120), offset: .45 }, { transform: T(-300, -60, 4), offset: .75 }, { transform: T(0, 0) }], { duration: 5000, easing: 'linear' }),
+         boat: el => move(el.firstElementChild, [
+            { transform: T(0, 0) }, { transform: T(-540, 8), offset: .6 }, { transform: T(330, 8), offset: .6 }, { transform: T(0, 0) }], { duration: 7000 }),
+         plane: el => {
+            // 沿著錶盤外圍飛一圈
+            const x = 81 - 540, y = 330 - 540
+            const frames = Array.from({ length: 41 }, (_, i) => {
+               const a = i * Math.PI / 20
+               return { transform: T(x * Math.cos(a) - y * Math.sin(a) - x, x * Math.sin(a) + y * Math.cos(a) - y, i * 9) }
+            })
+            move(el.firstElementChild, frames, { duration: 5000, easing: 'linear' })
+         },
+         whale: el => {
+            move(el.querySelector('g > g:last-child'), [
+               { transform: T(0, 0) }, { transform: T(-6, 14, -4), offset: .15 }, { transform: T(-20, -80, 14), offset: .45 }, { transform: T(-8, 16, -6), offset: .75 }, { transform: T(0, 0) }], { duration: 1700 })
+            $('spout').animate([{ opacity: 0, transform: T(0, 24) }, { opacity: 1, transform: T(0, 0), offset: .25 }, { opacity: 1, offset: .75 }, { opacity: 0, transform: T(0, -14) }], { duration: 1300, delay: 1500 })
+         },
+         light: () => $('windows').classList.toggle('on'),
+         rain: () => {
+            for (let i = 0; i < 26; i++) {
+               const x = 266 + Math.random() * 150
+               const drop = add($('rain'), 'path', { d: `M${x} 345l-4 16`, opacity: 0 })
+               const a = drop.animate([{ opacity: 1, transform: T(0, 0) }, { opacity: 1, offset: .8 }, { opacity: 0, transform: T(-24, 150) }], { duration: 750, delay: i * 70, easing: 'ease-in' })
+               a.onfinish = () => drop.remove()
+            }
+         }
+      }
+      document.querySelectorAll('.toy').forEach(el => {
+         const act = () => actions[el.dataset.act](el)
+         el.addEventListener('click', act)
+         el.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act() }
+         })
+      })
+
+      /* ---------- 拖曳指針 ---------- */
+      let returning = 0
+      const drag = (hand, minutesPerDegree, step) => {
+         let last = null
+         const angle = e => {
+            const p = toSvg(e)
+            return Math.atan2(p.y - 540, p.x - 540) * 180 / Math.PI
+         }
+         hand.addEventListener('pointerdown', e => {
+            if (e.button) return
+            cancelAnimationFrame(returning)
+            hand.setPointerCapture(e.pointerId)
+            last = angle(e)
+         })
+         hand.addEventListener('pointermove', e => {
+            if (last === null) return
+            const a = angle(e)
+            const delta = ((a - last + 540) % 360) - 180
+            last = a
+            offset += delta * minutesPerDegree
+            show(true)
+         })
+         const stop = () => last = null
+         hand.addEventListener('pointerup', stop)
+         hand.addEventListener('pointercancel', stop)
+         hand.addEventListener('keydown', e => {
+            const way = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]
+            if (!way) return
+            e.preventDefault()
+            cancelAnimationFrame(returning)
+            offset = Math.round(offset) + way * step
+            show(true)
+         })
+      }
+      drag(hour, 2, 60)
+      drag(minute, 1 / 6, 1)
+
+      $('back').addEventListener('click', () => {
+         const from = offset, start = performance.now()
+         const run = t => {
+            const k = calm.matches ? 1 : clamp((t - start) / 900)
+            offset = from * (1 - k) ** 3
+            if (k === 1) offset = 0
+            show(true)
+            if (k < 1) returning = requestAnimationFrame(run)
+         }
+         returning = requestAnimationFrame(run)
+      })
+
+      /* ---------- 開始走 ---------- */
+      const tick = () => {
+         show(false)
+         setTimeout(tick, 1000 - Date.now() % 1000 + 5) // 對準每一秒
+      }
+      tick()
+   </script>
+</body>
+
+</html>
