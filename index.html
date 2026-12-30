@@ -269,18 +269,6 @@
          </g>
       </g>
 
-      <!-- 鯨魚：點一下跳起來噴水 -->
-      <g class="toy" data-act="whale" role="button" tabindex="0" aria-label="鯨魚">
-         <g transform="translate(76 62) scale(.88)">
-            <g id="spout" fill="none" stroke="var(--cream)" stroke-width="7" stroke-linecap="round" opacity="0"><path d="M262 730v-34M262 700q-2-24-26-22M262 700q2-24 26-22" /></g>
-            <g>
-               <path class="brown" d="M188 806C188 756 232 734 282 742 334 750 352 790 388 776L392 738C380 734 368 722 366 706 384 704 396 712 402 722 408 710 422 702 440 706 438 724 424 736 412 740 414 800 380 838 320 844H240C206 844 188 832 188 806z" />
-               <path class="blue" d="M188 806C230 818 292 820 322 844H240C206 844 188 832 188 806z" />
-               <circle class="cream" cx="230" cy="788" r="6" />
-            </g>
-         </g>
-      </g>
-
       <!-- 熱氣球：點一下升空 -->
       <g class="toy" data-act="balloon" role="button" tabindex="0" aria-label="熱氣球">
          <g class="float"><g>
@@ -544,11 +532,6 @@
                return { transform: T(x * Math.cos(a) - y * Math.sin(a) - x, x * Math.sin(a) + y * Math.cos(a) - y, i * 9) }
             })
             move(el.firstElementChild, frames, { duration: 5000, easing: 'linear' })
-         },
-         whale: el => {
-            move(el.querySelector('g > g:last-child'), [
-               { transform: T(0, 0) }, { transform: T(-6, 14, -4), offset: .15 }, { transform: T(-20, -80, 14), offset: .45 }, { transform: T(-8, 16, -6), offset: .75 }, { transform: T(0, 0) }], { duration: 1700 })
-            $('spout').animate([{ opacity: 0, transform: T(0, 24) }, { opacity: 1, transform: T(0, 0), offset: .25 }, { opacity: 1, offset: .75 }, { opacity: 0, transform: T(0, -14) }], { duration: 1300, delay: 1500 })
          },
          light: () => $('windows').classList.toggle('on'),
          rain: () => {
